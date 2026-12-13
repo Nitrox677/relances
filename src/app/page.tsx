@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { joinWaitlist } from "./actions/waitlist";
+import { sendMagicLink } from "./actions/auth";
 import { EmailForm } from "./email-form";
 
 const STEPS = [
@@ -46,8 +46,8 @@ export default function Home() {
             Arrête de courir après tes clients. Relances envoie le bon email au bon moment,
             avec le bon ton, jusqu&apos;à ce que tu sois payé.
           </p>
-          <EmailForm action={joinWaitlist} button="Rejoindre la liste d'attente" successStatus="ok" />
-          <p className="text-sm text-zinc-500">Gratuit pendant la bêta. Aucune carte bancaire demandée.</p>
+          <EmailForm action={sendMagicLink} button="Commencer gratuitement" successStatus="sent" />
+          <p className="text-sm text-zinc-500">Offre gratuite sans carte bancaire.</p>
         </section>
 
         <section className="bg-zinc-50 py-16">
@@ -73,10 +73,36 @@ export default function Home() {
             ))}
           </ol>
         </section>
+        <section className="bg-zinc-50 py-16">
+          <div className="mx-auto max-w-5xl px-6">
+            <h2 className="text-2xl font-semibold">Tarifs</h2>
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <div className="rounded-2xl border border-zinc-200 bg-white p-6">
+                <p className="font-semibold">Gratuit</p>
+                <p className="mt-1 text-3xl font-bold">0 €</p>
+                <p className="mt-2 text-zinc-600">3 factures suivies à la fois, scénario de relances complet.</p>
+              </div>
+              <div className="rounded-2xl border-2 border-indigo-600 bg-white p-6">
+                <p className="font-semibold">Pro</p>
+                <p className="mt-1 text-3xl font-bold">
+                  15 € <span className="text-base font-normal text-zinc-500">HT / mois</span>
+                </p>
+                <p className="mt-2 text-zinc-600">Factures illimitées. 150 € HT par an, soit 2 mois offerts.</p>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
-      <footer className="border-t border-zinc-200 py-6 text-center text-sm text-zinc-500">
-        © 2026 Relances
+      <footer className="border-t border-zinc-200 py-6 text-sm text-zinc-500">
+        <div className="mx-auto flex max-w-5xl flex-wrap justify-between gap-4 px-6">
+          <span>© 2026 Relances</span>
+          <nav className="flex gap-4">
+            <Link href="/mentions-legales" className="hover:underline">Mentions légales</Link>
+            <Link href="/cgv" className="hover:underline">CGV</Link>
+            <Link href="/confidentialite" className="hover:underline">Confidentialité</Link>
+          </nav>
+        </div>
       </footer>
     </div>
   );

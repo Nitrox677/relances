@@ -30,6 +30,9 @@ async function UserMenu() {
   } = await supabase.auth.getUser();
   return (
     <div className="flex items-center gap-4 text-sm">
+      <Link href="/tableau-de-bord/abonnement" className="font-medium text-zinc-700 hover:underline">
+        Abonnement
+      </Link>
       <Link href="/tableau-de-bord/parametres" className="font-medium text-zinc-700 hover:underline">
         Paramètres
       </Link>

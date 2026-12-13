@@ -4,6 +4,15 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { importInvoicesFromCsv, validateInvoice } from "@/lib/invoices";
+import { FREE_OPEN_INVOICES, remainingSlots } from "@/lib/plan";
+import { getUsage } from "@/lib/subscription";
+
+const LIMIT_MESSAGE = `L'offre gratuite suit ${FREE_OPEN_INVOICES} factures en attente à la fois. Passe à l'offre Pro pour en suivre davantage.`;
+
+async function slotsLeft(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
+  const { subscription, openInvoices } = await getUsage(supabase, userId);
+  return remainingSlots(subscription?.status, openInvoices);
+}
 
 export type InvoiceFormState = { errors?: string[]; message?: string };
 
@@ -33,6 +42,7 @@ export async function createInvoice(
   );
   const check = validateInvoice(fields);
   if (!check.ok) return { errors: check.errors };
+  if ((await slotsLeft(supabase, user.id)) < 1) return { errors: [LIMIT_MESSAGE] };
 
   let pdf_path: string | null = null;
   const pdf = formData.get("pdf");
@@ -61,7 +71,7 @@ export async function importCsv(
   _prev: InvoiceFormState,
   formData: FormData,
 ): Promise<InvoiceFormState> {
-  const { supabase } = await requireUser();
+  const { supabase, user } = await requireUser();
 
   const file = formData.get("csv");
   if (!(file instanceof File) || file.size === 0) return { errors: ["Choisis un fichier CSV."] };
@@ -73,6 +83,15 @@ export async function importCsv(
   }
 
   const errors = result.rejected.map((r) => `Ligne ${r.line} : ${r.errors.join(" ")}`);
+  const slots = await slotsLeft(supabase, user.id);
+  if (result.valid.length > slots) {
+    errors.push(
+      slots === 0
+        ? LIMIT_MESSAGE
+        : `Seules les ${slots} première(s) facture(s) ont été prises en compte. ${LIMIT_MESSAGE}`,
+    );
+    result.valid = result.valid.slice(0, slots);
+  }
   let imported = 0;
   if (result.valid.length) {
     // Les numéros déjà présents sont ignorés pour pouvoir réimporter le même fichier.
@@ -105,6 +124,8 @@ export async function markPaid(id: string) {
 }
 
 export async function reopenInvoice(id: string) {
+  const { supabase, user } = await requireUser();
+  if ((await slotsLeft(supabase, user.id)) < 1) redirect("/tableau-de-bord/abonnement?limite=1");
   await setStatus(id, "en_attente");
 }
 
