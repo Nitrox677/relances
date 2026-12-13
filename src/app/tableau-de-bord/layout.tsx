@@ -30,6 +30,9 @@ async function UserMenu() {
   } = await supabase.auth.getUser();
   return (
     <div className="flex items-center gap-4 text-sm">
+      <Link href="/tableau-de-bord/parametres" className="font-medium text-zinc-700 hover:underline">
+        Paramètres
+      </Link>
       <span className="hidden text-zinc-600 sm:inline">{user?.email}</span>
       <form action={signOut}>
         <button className="rounded-lg border border-zinc-300 px-3 py-1.5 hover:bg-zinc-100">

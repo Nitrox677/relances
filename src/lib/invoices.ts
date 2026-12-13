@@ -14,6 +14,9 @@ export type Invoice = {
   status: InvoiceStatus;
   paid_at: string | null;
   pdf_path: string | null;
+  reminders_enabled: boolean;
+  client_declared_paid_at: string | null;
+  reminders: { step: number; sent_at: string }[];
 };
 
 export type InvoiceInput = {

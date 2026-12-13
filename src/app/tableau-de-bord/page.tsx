@@ -3,7 +3,14 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { daysLate, formatDate, formatEuros, type Invoice } from "@/lib/invoices";
-import { cancelInvoice, deleteInvoice, markPaid, reopenInvoice } from "../actions/invoices";
+import { nextReminderDate } from "@/lib/reminders";
+import {
+  cancelInvoice,
+  deleteInvoice,
+  markPaid,
+  reopenInvoice,
+  setRemindersEnabled,
+} from "../actions/invoices";
 
 export default function TableauDeBordPage() {
   return (
@@ -41,12 +48,28 @@ async function Invoices() {
 
   const { data, error } = await supabase
     .from("invoices")
-    .select("id, number, client_name, client_email, amount_cents, issued_on, due_on, status, paid_at, pdf_path")
+    .select(
+      "id, number, client_name, client_email, amount_cents, issued_on, due_on, status, paid_at, pdf_path, reminders_enabled, client_declared_paid_at, reminders(step, sent_at)",
+    )
     .order("due_on", { ascending: true });
 
   if (error) {
     return <p className="text-red-600">Impossible de charger les factures.</p>;
   }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("sender_name")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  const setupBanner = !profile?.sender_name ? (
+    <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
+      Les relances sont en pause tant que tu n&apos;as pas indiqué ton nom d&apos;expéditeur.{" "}
+      <Link href="/tableau-de-bord/parametres" className="font-medium underline">
+        Configurer mes relances
+      </Link>
+    </p>
+  ) : null;
 
   const invoices = (data ?? []) as Invoice[];
   const today = new Date().toISOString().slice(0, 10);
@@ -56,17 +79,21 @@ async function Invoices() {
 
   if (invoices.length === 0) {
     return (
+      <>
+      {setupBanner}
       <section className="rounded-2xl border border-dashed border-zinc-300 bg-white p-10 text-center">
         <p className="font-medium">Aucune facture pour l&apos;instant.</p>
         <p className="mt-1 text-zinc-600">
           Ajoute ta première facture ou importe un fichier CSV pour commencer.
         </p>
       </section>
+      </>
     );
   }
 
   return (
     <>
+      {setupBanner}
       <section className="grid gap-4 sm:grid-cols-3">
         <Stat label="À encaisser" value={formatEuros(sum(open))} detail={`${open.length} facture(s)`} />
         <Stat
@@ -91,6 +118,7 @@ async function Invoices() {
               <th className="px-4 py-3 text-right font-medium">Montant</th>
               <th className="px-4 py-3 font-medium">Échéance</th>
               <th className="px-4 py-3 font-medium">Statut</th>
+              <th className="px-4 py-3 font-medium">Relances</th>
               <th className="px-4 py-3 font-medium">
                 <span className="sr-only">Actions</span>
               </th>
@@ -131,6 +159,13 @@ function StatusBadge({ invoice, today }: { invoice: Invoice; today: string }) {
   if (invoice.status === "payee") {
     return <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">Payée</span>;
   }
+  if (invoice.client_declared_paid_at) {
+    return (
+      <span className="rounded-full bg-sky-50 px-2 py-0.5 text-sky-700">
+        Client dit avoir payé
+      </span>
+    );
+  }
   if (invoice.status === "annulee") {
     return <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-zinc-600">Annulée</span>;
   }
@@ -146,6 +181,33 @@ function StatusBadge({ invoice, today }: { invoice: Invoice; today: string }) {
     <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-700">
       {late === 0 ? "Échéance aujourd'hui" : `Dans ${-late} j`}
     </span>
+  );
+}
+
+function ReminderInfo({ invoice }: { invoice: Invoice }) {
+  const steps = (invoice.reminders ?? []).map((r) => r.step);
+  const count = steps.length;
+  const sentLabel = count === 0 ? "Aucune envoyée" : `${count} envoyée(s)`;
+  if (invoice.status !== "en_attente" || invoice.client_declared_paid_at) {
+    return <span>{sentLabel}</span>;
+  }
+  const next = nextReminderDate(invoice.due_on, steps);
+  return (
+    <div className="flex flex-col">
+      <span>{sentLabel}</span>
+      <span className="text-xs text-zinc-500">
+        {!invoice.reminders_enabled
+          ? "En pause"
+          : next
+            ? `Prochaine : ${formatDate(next.date)}`
+            : "Scénario terminé"}
+      </span>
+      <form action={setRemindersEnabled.bind(null, invoice.id, !invoice.reminders_enabled)}>
+        <button className="text-xs font-medium text-indigo-600 hover:underline">
+          {invoice.reminders_enabled ? "Mettre en pause" : "Reprendre"}
+        </button>
+      </form>
+    </div>
   );
 }
 
@@ -174,6 +236,9 @@ function Row({ invoice, today }: { invoice: Invoice; today: string }) {
       <td className="px-4 py-3">{formatDate(invoice.due_on)}</td>
       <td className="px-4 py-3 whitespace-nowrap">
         <StatusBadge invoice={invoice} today={today} />
+      </td>
+      <td className="px-4 py-3 whitespace-nowrap text-zinc-600">
+        <ReminderInfo invoice={invoice} />
       </td>
       <td className="px-4 py-3">
         <div className="flex justify-end gap-1">

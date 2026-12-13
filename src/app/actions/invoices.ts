@@ -123,3 +123,9 @@ export async function deleteInvoice(id: string) {
   if (data?.pdf_path) await supabase.storage.from("factures").remove([data.pdf_path]);
   revalidatePath("/tableau-de-bord");
 }
+
+export async function setRemindersEnabled(id: string, enabled: boolean) {
+  const { supabase } = await requireUser();
+  await supabase.from("invoices").update({ reminders_enabled: enabled }).eq("id", id);
+  revalidatePath("/tableau-de-bord");
+}
